@@ -1,0 +1,23 @@
+[package]
+name = "rolebot-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Dashboard: Discord OAuth login, guild management and a JSON API."
+
+[dependencies]
+rolebot-core.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serenity.workspace = true
+axum.workspace = true
+tower-sessions.workspace = true
+tower-sessions-sqlx-store.workspace = true
+sqlx.workspace = true
+tower-http.workspace = true
+reqwest.workspace = true
+uuid.workspace = true
