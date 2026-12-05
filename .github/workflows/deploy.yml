@@ -1,0 +1,38 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never run this on pull_request: the repo is public and runs on a self-hosted machine.
+concurrency:
+  group: deploy-rolebot
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, rolebot]
+    timeout-minutes: 40
+    env:
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+    steps:
+      - name: Update code
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          git fetch origin main
+          git reset --hard origin/main
+
+      - name: Rebuild and restart
+        run: |
+          set -euo pipefail
+          cd "$DEPLOY_DIR"
+          docker compose up -d --build --remove-orphans
+          sleep 5
+          test "$(docker inspect -f '{{.State.Running}}' baihu-discord-bot)" = "true"
+
+      - name: Clean up old resources
+        run: |
+          docker image prune -f
+          docker builder prune -f --filter until=168h
