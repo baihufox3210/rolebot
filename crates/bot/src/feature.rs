@@ -1,7 +1,7 @@
 use serenity::all::{
     ChannelId, CommandInteraction, ComponentInteraction, Context, CreateAllowedMentions,
     CreateCommand, CreateInteractionResponse, CreateInteractionResponseMessage, GatewayIntents,
-    GuildId, MessageId, Reaction, Ready,
+    GuildId, Message, MessageId, Reaction, Ready,
 };
 use serenity::async_trait;
 
@@ -42,6 +42,9 @@ pub trait Feature: Send + Sync {
     fn commands(&self) -> Vec<CreateCommand> {
         Vec::new()
     }
+
+    /// A message was posted in a guild or DM (bots included).
+    async fn on_message(&self, _ctx: &Context, _message: &Message) {}
 
     /// One of this feature's slash commands was invoked.
     async fn on_command(&self, _ctx: &Context, _command: &CommandInteraction) {}

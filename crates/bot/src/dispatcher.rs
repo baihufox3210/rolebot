@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use serenity::all::{
-    ChannelId, Command, Context, CreateCommand, EventHandler, GuildId, Interaction, MessageId,
-    Reaction, Ready,
+    ChannelId, Command, Context, CreateCommand, EventHandler, GuildId, Interaction, Message,
+    MessageId, Reaction, Ready,
 };
 use serenity::async_trait;
 
@@ -35,6 +35,12 @@ impl EventHandler for Dispatcher {
 
         for f in &self.features {
             f.on_ready(&ctx, &ready).await;
+        }
+    }
+
+    async fn message(&self, ctx: Context, message: Message) {
+        for f in &self.features {
+            f.on_message(&ctx, &message).await;
         }
     }
 

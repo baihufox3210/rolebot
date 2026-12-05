@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use rolebot_bot::BotDeps;
-use rolebot_core::repo::ReactionRoleRepo;
+use rolebot_core::repo::{MarriageRepo, ReactionRoleRepo};
 use rolebot_core::services::ReactionRoleService;
 use rolebot_core::{db, Config};
 use rolebot_web::WebDeps;
@@ -34,6 +34,7 @@ async fn main() -> Result<()> {
         &config.discord_token,
         BotDeps {
             reaction_roles: reaction_role_repo,
+            marriage: MarriageRepo::new(pool.clone()),
         },
     )
     .await?;

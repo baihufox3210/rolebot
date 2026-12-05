@@ -12,7 +12,7 @@ pub mod features;
 use std::sync::Arc;
 
 use anyhow::Result;
-use rolebot_core::repo::ReactionRoleRepo;
+use rolebot_core::repo::{MarriageRepo, ReactionRoleRepo};
 use serenity::all::{Client, GatewayIntents};
 
 pub use dispatcher::Dispatcher;
@@ -21,6 +21,7 @@ pub use feature::Feature;
 /// Everything features may depend on. Extend this as features grow.
 pub struct BotDeps {
     pub reaction_roles: ReactionRoleRepo,
+    pub marriage: MarriageRepo,
 }
 
 pub fn features(deps: BotDeps) -> Vec<Arc<dyn Feature>> {
@@ -30,6 +31,7 @@ pub fn features(deps: BotDeps) -> Vec<Arc<dyn Feature>> {
         )),
         Arc::new(features::menu::Menu),
         Arc::new(features::games::Games),
+        Arc::new(features::marriage::Marriage::new(deps.marriage)),
     ]
 }
 
