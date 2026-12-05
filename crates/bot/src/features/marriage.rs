@@ -1,18 +1,16 @@
 //! The marriage game. `/今日老婆` draws a partner once a day, `/強娶` takes one by force,
 //! `/我的老婆` shows the current partner. Every interaction adds affection, and affection
-//! sets the relationship level. Each result is also drawn as a PNG card. Draws pick from
-//! members who spoke in the last 30 days, so no privileged intent is needed.
+//! sets the relationship level. Each result also carries the partner's avatar as a PNG card.
+//! Draws pick from members who spoke in the last 30 days, so no privileged intent is needed.
 
-use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ab_glyph::FontVec;
 use rand::Rng;
 use rolebot_core::repo::MarriageRepo;
 use serenity::all::{
     Colour, CommandInteraction, CommandOptionType, Context, CreateAttachment, CreateCommand,
-    CreateCommandOption, CreateEmbed, CreateInteractionResponseMessage, GatewayIntents, Http,
-    Message, ResolvedValue, UserId,
+    CreateCommandOption, CreateEmbed, CreateInteractionResponseMessage, Emoji, GatewayIntents,
+    GuildId, Http, Message, ResolvedValue, UserId,
 };
 use serenity::async_trait;
 
@@ -26,8 +24,6 @@ const ACTIVE_DAYS: i64 = 30;
 const GAIN: i64 = 1;
 const CARD_COLOUR: u32 = 0xF48FB1;
 const CARD_FILE: &str = "card.png";
-/// Used when `CARD_FONT` is not set.
-const DEFAULT_FONT: &str = "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc";
 const FAILED: &str = "發生錯誤，請稍後再試。";
 
 /// (points needed, name). A member's level is the last threshold they reached.
@@ -43,21 +39,15 @@ const LEVELS: &[(i64, &str)] = &[
 pub struct Marriage {
     repo: MarriageRepo,
     http: reqwest::Client,
-    font: Option<Arc<FontVec>>,
 }
 
 impl Marriage {
     pub fn new(repo: MarriageRepo) -> Self {
-        let path = std::env::var("CARD_FONT").unwrap_or_else(|_| DEFAULT_FONT.to_owned());
-        let font = card::load_font(&path).map(Arc::new);
-        if font.is_none() {
-            tracing::warn!(%path, "card font not found; marriage cards will be sent without images");
-        }
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
             .build()
             .unwrap_or_default();
-        Self { repo, http, font }
+        Self { repo, http }
     }
 }
 
@@ -82,18 +72,6 @@ fn level(points: i64) -> usize {
         .unwrap_or(0)
 }
 
-/// Fraction of the way from the current level to the next one (1.0 at the top level).
-fn progress(points: i64) -> f32 {
-    let lv = level(points);
-    match LEVELS.get(lv + 1) {
-        Some((next, _)) => {
-            let (from, _) = LEVELS[lv];
-            (points - from) as f32 / (next - from) as f32
-        }
-        None => 1.0,
-    }
-}
-
 fn unix_now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -106,18 +84,57 @@ fn today() -> i64 {
     (unix_now() + 8 * 3600).div_euclid(86_400)
 }
 
-/// Relationship summary for the embed, with a level-up notice when the level changed.
-fn relationship(before: i64, after: i64) -> String {
+/// Emoji shown in the relationship line. Custom emoji are used when this server has them.
+struct Icons {
+    hearts: String,
+    chat: String,
+}
+
+impl Icons {
+    fn from_list(list: &[Emoji]) -> Self {
+        Self {
+            hearts: lookup(list, "ui_hearts", "💌"),
+            chat: lookup(list, "ui_chat", "💬"),
+        }
+    }
+}
+
+fn lookup(list: &[Emoji], name: &str, fallback: &str) -> String {
+    list.iter()
+        .find(|e| e.name == name && e.available)
+        .map(|e| {
+            let animated = if e.animated { "a" } else { "" };
+            format!("<{animated}:{}:{}>", e.name, e.id)
+        })
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
+/// `:ui_hearts: 目前關係：:ui_chat: 聊得還行（Lv.3） • 好感度 +1 → 13`,
+/// with a level-up line when the level changed.
+fn gain_line(icons: &Icons, before: i64, after: i64) -> String {
     let (before_lv, after_lv) = (level(before), level(after));
     let name = LEVELS[after_lv].1;
-    let mut text = format!(
-        "💌 目前關係：{name}（Lv.{after_lv}）・好感度 +{}→{after}",
+    let mut line = format!(
+        "{} 目前關係：{} {name}（Lv.{after_lv}） • 好感度 +{} → {after}",
+        icons.hearts,
+        icons.chat,
         after - before
     );
     if after_lv > before_lv {
-        text.push_str(&format!("\n🎉 關係升級！{} → {name}", LEVELS[before_lv].1));
+        line.push_str(&format!("\n🎉 關係升級！{} → {name}", LEVELS[before_lv].1));
     }
-    text
+    line
+}
+
+/// Same line without a gain, for `/我的老婆`.
+fn status_line(icons: &Icons, points: i64) -> String {
+    let name = LEVELS[level(points)].1;
+    format!(
+        "{} 目前關係：{} {name}（Lv.{}） • 好感度 {points}",
+        icons.hearts,
+        icons.chat,
+        level(points)
+    )
 }
 
 /// Pick a random member from a non-empty pool. Sync, so no RNG handle is held across `.await`.
@@ -126,65 +143,43 @@ fn pick_one(pool: &[u64]) -> u64 {
 }
 
 impl Marriage {
+    /// This server's emoji, resolved to the text Discord expects in a message.
+    async fn icons(&self, http: &Http, guild: u64) -> Icons {
+        let list = GuildId::new(guild).emojis(http).await.unwrap_or_default();
+        Icons::from_list(&list)
+    }
+
     /// Display name and avatar bytes for a member. Either may be missing.
     async fn profile(&self, http: &Http, id: u64) -> (String, Option<Vec<u8>>) {
         let Ok(user) = http.get_user(UserId::new(id)).await else {
             return (format!("成員 {id}"), None);
         };
         let name = user.global_name.clone().unwrap_or_else(|| user.name.clone());
-        let avatar = match self
-            .http
-            .get(format!("{}?size=256", user.face()))
-            .send()
-            .await
-        {
+        let avatar = match self.http.get(format!("{}?size=256", user.face())).send().await {
             Ok(resp) => resp.bytes().await.ok().map(|b| b.to_vec()),
             Err(_) => None,
         };
         (name, avatar)
     }
 
-    /// Build the result card for `target`: embed first, then the PNG when rendering works.
-    async fn card(
-        &self,
-        http: &Http,
-        target: u64,
-        title: &str,
-        body: String,
-        relation: String,
-        points: i64,
-    ) -> Outcome {
-        let (name, avatar) = self.profile(http, target).await;
-        let png = match self.font.clone() {
-            Some(font) => {
-                let level_now = level(points);
-                let spec = card::Card {
-                    title: title.to_owned(),
-                    name,
-                    relation: format!("{}（Lv.{level_now}）", LEVELS[level_now].1),
-                    affection: points,
-                    progress: progress(points),
-                    avatar,
-                };
-                match tokio::task::spawn_blocking(move || card::render(&spec, &font)).await {
-                    Ok(Ok(bytes)) => Some(bytes),
-                    Ok(Err(err)) => {
-                        tracing::warn!(%err, "failed to render marriage card");
-                        None
-                    }
-                    Err(err) => {
-                        tracing::warn!(%err, "card render task failed");
-                        None
-                    }
-                }
+    /// Build the reply for `target`: the text embed plus the avatar card.
+    async fn card(&self, http: &Http, target: u64, title: &str, body: String, relation: String) -> Outcome {
+        let (_, avatar) = self.profile(http, target).await;
+        let png = match tokio::task::spawn_blocking(move || card::render(avatar.as_deref())).await {
+            Ok(Ok(bytes)) => Some(bytes),
+            Ok(Err(err)) => {
+                tracing::warn!(%err, "failed to render marriage card");
+                None
             }
-            None => None,
+            Err(err) => {
+                tracing::warn!(%err, "card render task failed");
+                None
+            }
         };
 
         let mut embed = CreateEmbed::new()
             .title(title)
-            .description(body)
-            .field("關係", relation, false)
+            .description(format!("{body}\n\n{relation}"))
             .colour(Colour::new(CARD_COLOUR));
         if png.is_some() {
             embed = embed.image(format!("attachment://{CARD_FILE}"));
@@ -231,13 +226,13 @@ impl Marriage {
         {
             return text(FAILED);
         }
+        let icons = self.icons(http, guild).await;
         self.card(
             http,
             target,
             "今日老婆",
             format!("今天的老婆是：<@{target}>\n要好好對待她哦"),
-            relationship(before, after),
-            after,
+            gain_line(&icons, before, after),
         )
         .await
     }
@@ -269,13 +264,13 @@ impl Marriage {
         {
             return text(FAILED);
         }
+        let icons = self.icons(http, guild).await;
         self.card(
             http,
             target,
             "強娶成功",
             format!("今天強娶了：<@{target}>\n就算是用搶的，也要好好對待她哦"),
-            relationship(before, after),
-            after,
+            gain_line(&icons, before, after),
         )
         .await
     }
@@ -293,17 +288,13 @@ impl Marriage {
             )),
             Some(t) => {
                 let points = self.repo.affection(guild, me, t).await.unwrap_or(0);
-                let (_, name) = LEVELS[level(points)];
+                let icons = self.icons(http, guild).await;
                 self.card(
                     http,
                     t,
                     "我的老婆",
                     format!("你的老婆是：<@{t}>\n💘 有 {admirers} 人把你當老婆"),
-                    format!(
-                        "💌 目前關係：{name}（Lv.{}）・好感度 {points}",
-                        level(points)
-                    ),
-                    points,
+                    status_line(&icons, points),
                 )
                 .await
             }
@@ -386,7 +377,14 @@ impl Feature for Marriage {
 
 #[cfg(test)]
 mod tests {
-    use super::{level, progress, relationship};
+    use super::{gain_line, level, status_line, Icons};
+
+    fn icons() -> Icons {
+        Icons {
+            hearts: ":H:".into(),
+            chat: ":C:".into(),
+        }
+    }
 
     #[test]
     fn levels_follow_thresholds() {
@@ -399,16 +397,24 @@ mod tests {
     }
 
     #[test]
-    fn progress_runs_from_level_start_to_next_level() {
-        assert_eq!(progress(2), 0.0); // start of 偶爾打字 (2..6)
-        assert_eq!(progress(4), 0.5);
-        assert_eq!(progress(999), 1.0); // top level
+    fn gain_line_matches_the_requested_format() {
+        assert_eq!(
+            gain_line(&icons(), 12, 13),
+            ":H: 目前關係：:C: 聊得還行（Lv.3） • 好感度 +1 → 13"
+        );
     }
 
     #[test]
     fn level_up_is_announced_only_on_change() {
-        assert!(relationship(1, 2).contains("關係升級"));
-        assert!(!relationship(2, 3).contains("關係升級"));
-        assert!(relationship(12, 13).contains("好感度 +1→13"));
+        assert!(gain_line(&icons(), 1, 2).contains("關係升級"));
+        assert!(!gain_line(&icons(), 2, 3).contains("關係升級"));
+    }
+
+    #[test]
+    fn status_line_has_no_gain() {
+        assert_eq!(
+            status_line(&icons(), 13),
+            ":H: 目前關係：:C: 聊得還行（Lv.3） • 好感度 13"
+        );
     }
 }
