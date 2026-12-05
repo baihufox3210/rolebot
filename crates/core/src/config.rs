@@ -15,24 +15,11 @@ pub struct Config {
     pub bind_addr: String,
     /// SQLx connection string, e.g. `sqlite://rolebot.db?mode=rwc`.
     pub database_url: String,
-    /// Members who are permanently married to each other. From `FIXED_MARRIAGES="a:b,c:d"`.
-    pub fixed_marriages: Vec<(u64, u64)>,
+    /// JSON file listing permanently married couples.
+    pub fixed_marriages_file: String,
 }
 
-/// Parse `"a:b,c:d"` into id pairs. Empty input gives no pairs.
-pub fn parse_pairs(raw: &str) -> Result<Vec<(u64, u64)>> {
-    let mut pairs = Vec::new();
-    for item in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-        let (a, b) = item
-            .split_once(':')
-            .with_context(|| format!("FIXED_MARRIAGES entry '{item}' must look like id:id"))?;
-        let a: u64 = a.trim().parse().with_context(|| format!("bad id in '{item}'"))?;
-        let b: u64 = b.trim().parse().with_context(|| format!("bad id in '{item}'"))?;
-        anyhow::ensure!(a != b, "FIXED_MARRIAGES cannot marry an id to itself: '{item}'");
-        pairs.push((a, b));
-    }
-    Ok(pairs)
-}
+
 
 impl Config {
     pub fn from_env() -> Result<Self> {
@@ -52,7 +39,7 @@ impl Config {
                 .to_owned(),
             bind_addr: optional("BIND_ADDR", "0.0.0.0:7200"),
             database_url: optional("DATABASE_URL", "sqlite://rolebot.db?mode=rwc"),
-            fixed_marriages: parse_pairs(&optional("FIXED_MARRIAGES", ""))?,
+            fixed_marriages_file: optional("FIXED_MARRIAGES_FILE", "/config/fixed_marriages.json"),
         })
     }
 
@@ -66,20 +53,3 @@ impl Config {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::parse_pairs;
-
-    #[test]
-    fn parses_pairs_and_ignores_blanks() {
-        assert_eq!(parse_pairs("").unwrap(), vec![]);
-        assert_eq!(parse_pairs(" 1:2 , 3:4 ,").unwrap(), vec![(1, 2), (3, 4)]);
-    }
-
-    #[test]
-    fn rejects_bad_entries() {
-        assert!(parse_pairs("12").is_err());
-        assert!(parse_pairs("1:x").is_err());
-        assert!(parse_pairs("5:5").is_err());
-    }
-}

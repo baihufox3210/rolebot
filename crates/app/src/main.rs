@@ -24,7 +24,8 @@ async fn main() -> Result<()> {
         .init();
 
     let config = Config::from_env()?;
-    let fixed_marriages = config.fixed_marriages.clone();
+    let fixed_marriages =
+        rolebot_core::fixed_marriages::load(std::path::Path::new(&config.fixed_marriages_file))?;
     let pool = db::connect(&config.database_url).await?;
 
     let reaction_role_repo = ReactionRoleRepo::new(pool.clone());

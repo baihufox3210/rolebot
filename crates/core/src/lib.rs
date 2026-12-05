@@ -15,6 +15,7 @@ pub mod config;
 pub mod db;
 pub mod emoji;
 pub mod error;
+pub mod fixed_marriages;
 pub mod models;
 pub mod repo;
 pub mod services;

@@ -45,3 +45,12 @@ pub struct NewPanel {
     pub created_by: u64,
     pub entries: Vec<NewEntry>,
 }
+
+/// Two members who are permanently married to each other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FixedCouple {
+    pub a: u64,
+    pub b: u64,
+    /// Whether other members may draw this couple's members as their partner.
+    pub draw: bool,
+}

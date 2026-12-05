@@ -33,7 +33,7 @@ cargo run --release
 
 正式上線時把 `PUBLIC_URL` 設成 `https://` 網址，cookie 就會自動加上 `Secure`。
 
-卡片是頭像圖片，不需要字體。固定夫妻用 `.env` 的 `FIXED_MARRIAGES=使用者ID:使用者ID,...` 設定（不寫進程式碼，避免公開成員 ID），機器人啟動時會把配對寫入每個伺服器，雙方不能再抽或被強娶。表情使用伺服器上名為 `ui_hearts`、`ui_chat` 的自訂表情，找不到時改用 💌、💬。
+卡片是頭像圖片，不需要字體。固定夫妻寫在 `fixed_marriages.json`（格式見 `fixed_marriages.example.json`，ID 要用字串）。這個檔案不進 git，部署到伺服器的 repo 目錄後，`docker-compose.yml` 會以唯讀方式掛到容器的 `/config/fixed_marriages.json`。每一對的 `draw` 決定其他人能不能抽到他們；雙方本人不能再抽或被強娶。表情使用伺服器上名為 `ui_hearts`、`ui_chat` 的自訂表情，找不到時改用 💌、💬。
 
 ## Docker 部署
 

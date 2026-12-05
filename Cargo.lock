@@ -1678,6 +1678,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "serde",
+ "serde_json",
  "serenity",
  "sqlx",
  "thiserror 2.0.21",

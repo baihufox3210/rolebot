@@ -23,7 +23,7 @@ pub use feature::Feature;
 pub struct BotDeps {
     pub reaction_roles: ReactionRoleRepo,
     pub marriage: MarriageRepo,
-    pub fixed_marriages: Vec<(u64, u64)>,
+    pub fixed_marriages: Vec<rolebot_core::models::FixedCouple>,
 }
 
 pub fn features(deps: BotDeps) -> Vec<Arc<dyn Feature>> {

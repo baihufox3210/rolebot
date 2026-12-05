@@ -6,6 +6,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rand::Rng;
+use rolebot_core::models::FixedCouple;
 use rolebot_core::repo::MarriageRepo;
 use serenity::all::{
     Colour, CommandInteraction, CommandOptionType, Context, CreateAttachment, CreateCommand,
@@ -39,12 +40,12 @@ const LEVELS: &[(i64, &str)] = &[
 pub struct Marriage {
     repo: MarriageRepo,
     http: reqwest::Client,
-    /// Permanently married pairs; they are written into every guild on ready.
-    fixed: Vec<(u64, u64)>,
+    /// Permanently married couples; they are written into every guild on ready.
+    fixed: Vec<FixedCouple>,
 }
 
 impl Marriage {
-    pub fn new(repo: MarriageRepo, fixed: Vec<(u64, u64)>) -> Self {
+    pub fn new(repo: MarriageRepo, fixed: Vec<FixedCouple>) -> Self {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
             .build()
@@ -139,17 +140,24 @@ fn status_line(icons: &Icons, points: i64) -> String {
     )
 }
 
-/// The fixed partner of `id`, if `id` is in one of the fixed pairs.
-fn fixed_partner(pairs: &[(u64, u64)], id: u64) -> Option<u64> {
-    pairs.iter().find_map(|&(a, b)| {
-        if a == id {
-            Some(b)
-        } else if b == id {
-            Some(a)
+/// The fixed partner of `id`, if `id` is in one of the couples.
+fn fixed_partner(couples: &[FixedCouple], id: u64) -> Option<u64> {
+    couples.iter().find_map(|c| {
+        if c.a == id {
+            Some(c.b)
+        } else if c.b == id {
+            Some(c.a)
         } else {
             None
         }
     })
+}
+
+/// Members of a couple that is not allowed into the draw. Nobody can draw them.
+fn undrawable(couples: &[FixedCouple], id: u64) -> bool {
+    couples
+        .iter()
+        .any(|c| !c.draw && (c.a == id || c.b == id))
 }
 
 /// Pick a random member from a non-empty pool. Sync, so no RNG handle is held across `.await`.
@@ -216,7 +224,7 @@ impl Marriage {
         };
         let pool: Vec<u64> = active
             .into_iter()
-            .filter(|id| *id != me && fixed_partner(&self.fixed, *id).is_none())
+            .filter(|id| *id != me && !undrawable(&self.fixed, *id))
             .collect();
         if pool.is_empty() {
             return text("還沒有可以抽的成員，大家多聊聊天吧。");
@@ -355,8 +363,8 @@ impl Feature for Marriage {
     async fn on_ready(&self, _ctx: &Context, ready: &Ready) {
         let now = unix_now();
         for guild in &ready.guilds {
-            for &(a, b) in &self.fixed {
-                for (me, partner) in [(a, b), (b, a)] {
+            for couple in &self.fixed {
+                for (me, partner) in [(couple.a, couple.b), (couple.b, couple.a)] {
                     if let Err(err) = self
                         .repo
                         .set_spouse(guild.id.get(), me, partner, "fixed", now)
@@ -368,7 +376,7 @@ impl Feature for Marriage {
             }
         }
         if !self.fixed.is_empty() {
-            tracing::info!(pairs = self.fixed.len(), "fixed marriages applied");
+            tracing::info!(couples = self.fixed.len(), "fixed marriages applied");
         }
     }
 
@@ -424,7 +432,8 @@ impl Feature for Marriage {
 
 #[cfg(test)]
 mod tests {
-    use super::{fixed_partner, gain_line, level, status_line, Icons};
+    use super::{fixed_partner, gain_line, level, status_line, undrawable, Icons};
+    use rolebot_core::models::FixedCouple;
 
     fn icons() -> Icons {
         Icons {
@@ -467,9 +476,18 @@ mod tests {
 
     #[test]
     fn fixed_partner_works_both_ways() {
-        let pairs = [(1, 2), (3, 4)];
-        assert_eq!(fixed_partner(&pairs, 1), Some(2));
-        assert_eq!(fixed_partner(&pairs, 2), Some(1));
-        assert_eq!(fixed_partner(&pairs, 9), None);
+        let couples = [FixedCouple { a: 1, b: 2, draw: false }, FixedCouple { a: 3, b: 4, draw: true }];
+        assert_eq!(fixed_partner(&couples, 1), Some(2));
+        assert_eq!(fixed_partner(&couples, 2), Some(1));
+        assert_eq!(fixed_partner(&couples, 9), None);
+    }
+
+    #[test]
+    fn only_members_of_non_drawable_couples_are_excluded_from_draws() {
+        let couples = [FixedCouple { a: 1, b: 2, draw: false }, FixedCouple { a: 3, b: 4, draw: true }];
+        assert!(undrawable(&couples, 1));
+        assert!(undrawable(&couples, 2));
+        assert!(!undrawable(&couples, 3));
+        assert!(!undrawable(&couples, 9));
     }
 }
