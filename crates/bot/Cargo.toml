@@ -1,0 +1,12 @@
+[package]
+name = "rolebot-bot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Gateway bot: dispatches Discord events to pluggable features."
+
+[dependencies]
+rolebot-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+serenity.workspace = true

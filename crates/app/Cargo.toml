@@ -1,0 +1,17 @@
+[package]
+name = "rolebot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Runs the Discord bot and the dashboard in one process."
+
+[dependencies]
+rolebot-core.workspace = true
+rolebot-bot.workspace = true
+rolebot-web.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+dotenvy.workspace = true
+serenity.workspace = true
