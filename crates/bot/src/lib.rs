@@ -24,9 +24,13 @@ pub struct BotDeps {
 }
 
 pub fn features(deps: BotDeps) -> Vec<Arc<dyn Feature>> {
-    vec![Arc::new(features::reaction_roles::ReactionRoles::new(
-        deps.reaction_roles,
-    ))]
+    vec![
+        Arc::new(features::reaction_roles::ReactionRoles::new(
+            deps.reaction_roles,
+        )),
+        Arc::new(features::menu::Menu),
+        Arc::new(features::games::Games),
+    ]
 }
 
 pub async fn build_client(token: &str, deps: BotDeps) -> Result<Client> {

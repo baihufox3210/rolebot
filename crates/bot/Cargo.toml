@@ -10,3 +10,4 @@ rolebot-core.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 serenity.workspace = true
+rand.workspace = true

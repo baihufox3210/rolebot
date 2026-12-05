@@ -1,7 +1,21 @@
 use serenity::all::{
-    ChannelId, ComponentInteraction, Context, GatewayIntents, GuildId, MessageId, Reaction, Ready,
+    ChannelId, CommandInteraction, ComponentInteraction, Context, CreateCommand,
+    CreateInteractionResponse, CreateInteractionResponseMessage, GatewayIntents, GuildId,
+    MessageId, Reaction, Ready,
 };
 use serenity::async_trait;
+
+/// Send an immediate reply to a slash command.
+pub async fn respond(
+    ctx: &Context,
+    command: &CommandInteraction,
+    message: CreateInteractionResponseMessage,
+) {
+    let response = CreateInteractionResponse::Message(message);
+    if let Err(err) = command.create_response(&ctx.http, response).await {
+        tracing::warn!(%err, command = %command.data.name, "failed to answer slash command");
+    }
+}
 
 /// A self-contained bot behaviour. Override only the events you care about.
 #[async_trait]
@@ -22,6 +36,14 @@ pub trait Feature: Send + Sync {
 
     /// A button on one of the bot's messages was pressed.
     async fn on_component(&self, _ctx: &Context, _interaction: &ComponentInteraction) {}
+
+    /// Slash commands this feature owns. The dispatcher registers them all at once on ready.
+    fn commands(&self) -> Vec<CreateCommand> {
+        Vec::new()
+    }
+
+    /// One of this feature's slash commands was invoked.
+    async fn on_command(&self, _ctx: &Context, _command: &CommandInteraction) {}
 
     async fn on_message_delete(
         &self,
