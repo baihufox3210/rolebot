@@ -14,4 +14,3 @@ rand.workspace = true
 reqwest.workspace = true
 tokio.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
-imageproc = { version = "0.25", default-features = false }
