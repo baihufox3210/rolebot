@@ -1,0 +1,15 @@
+[package]
+name = "rolebot-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared domain: config, storage and services used by both the bot and the web dashboard."
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+serde.workspace = true
+serenity.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
