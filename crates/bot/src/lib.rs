@@ -5,6 +5,7 @@
 //! gateway intents are the union of what features ask for. To add a feature:
 //! implement [`Feature`] in `features/`, then register it in [`build_client`].
 
+pub mod card;
 pub mod dispatcher;
 pub mod feature;
 pub mod features;
