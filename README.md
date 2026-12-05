@@ -33,7 +33,7 @@ cargo run --release
 
 正式上線時把 `PUBLIC_URL` 設成 `https://` 網址，cookie 就會自動加上 `Secure`。
 
-卡片是頭像圖片，不需要字體。表情使用伺服器上名為 `ui_hearts`、`ui_chat` 的自訂表情，找不到時改用 💌、💬。
+卡片是頭像圖片，不需要字體。固定夫妻用 `.env` 的 `FIXED_MARRIAGES=使用者ID:使用者ID,...` 設定（不寫進程式碼，避免公開成員 ID），機器人啟動時會把配對寫入每個伺服器，雙方不能再抽或被強娶。表情使用伺服器上名為 `ui_hearts`、`ui_chat` 的自訂表情，找不到時改用 💌、💬。
 
 ## Docker 部署
 

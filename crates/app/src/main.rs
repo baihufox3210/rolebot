@@ -24,6 +24,7 @@ async fn main() -> Result<()> {
         .init();
 
     let config = Config::from_env()?;
+    let fixed_marriages = config.fixed_marriages.clone();
     let pool = db::connect(&config.database_url).await?;
 
     let reaction_role_repo = ReactionRoleRepo::new(pool.clone());
@@ -35,6 +36,7 @@ async fn main() -> Result<()> {
         BotDeps {
             reaction_roles: reaction_role_repo,
             marriage: MarriageRepo::new(pool.clone()),
+            fixed_marriages,
         },
     )
     .await?;

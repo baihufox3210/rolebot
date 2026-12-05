@@ -10,7 +10,7 @@ use rolebot_core::repo::MarriageRepo;
 use serenity::all::{
     Colour, CommandInteraction, CommandOptionType, Context, CreateAttachment, CreateCommand,
     CreateCommandOption, CreateEmbed, CreateInteractionResponseMessage, Emoji, GatewayIntents,
-    GuildId, Http, Message, ResolvedValue, UserId,
+    GuildId, Http, Message, Ready, ResolvedValue, UserId,
 };
 use serenity::async_trait;
 
@@ -39,15 +39,17 @@ const LEVELS: &[(i64, &str)] = &[
 pub struct Marriage {
     repo: MarriageRepo,
     http: reqwest::Client,
+    /// Permanently married pairs; they are written into every guild on ready.
+    fixed: Vec<(u64, u64)>,
 }
 
 impl Marriage {
-    pub fn new(repo: MarriageRepo) -> Self {
+    pub fn new(repo: MarriageRepo, fixed: Vec<(u64, u64)>) -> Self {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
             .build()
             .unwrap_or_default();
-        Self { repo, http }
+        Self { repo, http, fixed }
     }
 }
 
@@ -137,6 +139,19 @@ fn status_line(icons: &Icons, points: i64) -> String {
     )
 }
 
+/// The fixed partner of `id`, if `id` is in one of the fixed pairs.
+fn fixed_partner(pairs: &[(u64, u64)], id: u64) -> Option<u64> {
+    pairs.iter().find_map(|&(a, b)| {
+        if a == id {
+            Some(b)
+        } else if b == id {
+            Some(a)
+        } else {
+            None
+        }
+    })
+}
+
 /// Pick a random member from a non-empty pool. Sync, so no RNG handle is held across `.await`.
 fn pick_one(pool: &[u64]) -> u64 {
     pool[rand::rng().random_range(0..pool.len())]
@@ -192,11 +207,17 @@ impl Marriage {
 
     /// Draw today's partner from active members. One draw per member per day.
     async fn draw(&self, http: &Http, guild: u64, me: u64) -> Outcome {
+        if fixed_partner(&self.fixed, me).is_some() {
+            return self.status(http, guild, me).await;
+        }
         let day = today();
         let Ok(active) = self.repo.active_members(guild, day - ACTIVE_DAYS).await else {
             return text(FAILED);
         };
-        let pool: Vec<u64> = active.into_iter().filter(|id| *id != me).collect();
+        let pool: Vec<u64> = active
+            .into_iter()
+            .filter(|id| *id != me && fixed_partner(&self.fixed, *id).is_none())
+            .collect();
         if pool.is_empty() {
             return text("還沒有可以抽的成員，大家多聊聊天吧。");
         }
@@ -244,6 +265,12 @@ impl Marriage {
         }
         if target_is_bot {
             return text("不能強娶機器人。");
+        }
+        if fixed_partner(&self.fixed, me).is_some() {
+            return text("你已經有固定伴侶，不能強娶。");
+        }
+        if fixed_partner(&self.fixed, target).is_some() {
+            return text("對方已經有固定伴侶，不能強娶。");
         }
         match self.repo.claim(guild, me, today(), "forced").await {
             Ok(true) => {}
@@ -325,6 +352,26 @@ impl Feature for Marriage {
         ]
     }
 
+    async fn on_ready(&self, _ctx: &Context, ready: &Ready) {
+        let now = unix_now();
+        for guild in &ready.guilds {
+            for &(a, b) in &self.fixed {
+                for (me, partner) in [(a, b), (b, a)] {
+                    if let Err(err) = self
+                        .repo
+                        .set_spouse(guild.id.get(), me, partner, "fixed", now)
+                        .await
+                    {
+                        tracing::warn!(%err, "failed to write fixed marriage");
+                    }
+                }
+            }
+        }
+        if !self.fixed.is_empty() {
+            tracing::info!(pairs = self.fixed.len(), "fixed marriages applied");
+        }
+    }
+
     async fn on_message(&self, _ctx: &Context, message: &Message) {
         if message.author.bot {
             return;
@@ -377,7 +424,7 @@ impl Feature for Marriage {
 
 #[cfg(test)]
 mod tests {
-    use super::{gain_line, level, status_line, Icons};
+    use super::{fixed_partner, gain_line, level, status_line, Icons};
 
     fn icons() -> Icons {
         Icons {
@@ -416,5 +463,13 @@ mod tests {
             status_line(&icons(), 13),
             ":H: 目前關係：:C: 聊得還行（Lv.3） • 好感度 13"
         );
+    }
+
+    #[test]
+    fn fixed_partner_works_both_ways() {
+        let pairs = [(1, 2), (3, 4)];
+        assert_eq!(fixed_partner(&pairs, 1), Some(2));
+        assert_eq!(fixed_partner(&pairs, 2), Some(1));
+        assert_eq!(fixed_partner(&pairs, 9), None);
     }
 }
