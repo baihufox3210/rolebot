@@ -25,10 +25,13 @@ impl EventHandler for Dispatcher {
         tracing::info!(user = %ready.user.name, guilds = ready.guilds.len(), "bot connected");
 
         // Global commands are replaced as a set, so every feature's commands go out together.
-        let commands: Vec<CreateCommand> = self.features.iter().flat_map(|f| f.commands()).collect();
+        let commands: Vec<CreateCommand> =
+            self.features.iter().flat_map(|f| f.commands()).collect();
         if !commands.is_empty() {
             match Command::set_global_commands(&ctx.http, commands).await {
-                Ok(registered) => tracing::info!(count = registered.len(), "slash commands registered"),
+                Ok(registered) => {
+                    tracing::info!(count = registered.len(), "slash commands registered")
+                }
                 Err(err) => tracing::error!(%err, "failed to register slash commands"),
             }
         }
