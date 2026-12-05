@@ -1,0 +1,11 @@
+services:
+  baihu-discord-bot:
+    build: .
+    image: baihu-discord-bot:latest
+    container_name: baihu-discord-bot
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "7200:7200"
+    volumes:
+      - ./data:/data
