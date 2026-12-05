@@ -45,7 +45,7 @@ impl AppState {
 
     pub fn invite_url(&self, guild_id: &str) -> String {
         format!(
-            "https://discord.com/oauth2/authorize?client_id={}&scope=bot&permissions={}&guild_id={}&disable_guild_select=true",
+            "https://discord.com/oauth2/authorize?client_id={}&scope=bot%20applications.commands&permissions={}&guild_id={}&disable_guild_select=true",
             self.config.client_id, BOT_INVITE_PERMISSIONS, guild_id
         )
     }
