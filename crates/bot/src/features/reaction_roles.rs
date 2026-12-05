@@ -6,8 +6,9 @@
 use rolebot_core::emoji;
 use rolebot_core::repo::ReactionRoleRepo;
 use serenity::all::{
-    ButtonStyle, ChannelId, ComponentInteraction, Context, CreateActionRow, CreateButton,
-    CreateInteractionResponse, CreateInteractionResponseMessage, GatewayIntents, GuildId,
+    ButtonStyle, ChannelId, ComponentInteraction, Context, CreateActionRow, CreateAllowedMentions,
+    CreateButton, CreateInteractionResponse, CreateInteractionResponseMessage, GatewayIntents,
+    GuildId,
     MessageId, Reaction, RoleId,
 };
 use serenity::async_trait;
@@ -66,10 +67,12 @@ impl ReactionRoles {
         components: Vec<CreateActionRow>,
         update: bool,
     ) {
+        // Role mentions are shown in the text but must not ping anyone.
         let message = CreateInteractionResponseMessage::new()
             .content(content)
             .ephemeral(true)
-            .components(components);
+            .components(components)
+            .allowed_mentions(CreateAllowedMentions::new());
         let response = if update {
             CreateInteractionResponse::UpdateMessage(message)
         } else {

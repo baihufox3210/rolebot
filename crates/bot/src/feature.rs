@@ -1,16 +1,17 @@
 use serenity::all::{
-    ChannelId, CommandInteraction, ComponentInteraction, Context, CreateCommand,
-    CreateInteractionResponse, CreateInteractionResponseMessage, GatewayIntents, GuildId,
-    MessageId, Reaction, Ready,
+    ChannelId, CommandInteraction, ComponentInteraction, Context, CreateAllowedMentions,
+    CreateCommand, CreateInteractionResponse, CreateInteractionResponseMessage, GatewayIntents,
+    GuildId, MessageId, Reaction, Ready,
 };
 use serenity::async_trait;
 
-/// Send an immediate reply to a slash command.
+/// Send an immediate reply to a slash command. Mentions are shown but never pinged.
 pub async fn respond(
     ctx: &Context,
     command: &CommandInteraction,
     message: CreateInteractionResponseMessage,
 ) {
+    let message = message.allowed_mentions(CreateAllowedMentions::new());
     let response = CreateInteractionResponse::Message(message);
     if let Err(err) = command.create_response(&ctx.http, response).await {
         tracing::warn!(%err, command = %command.data.name, "failed to answer slash command");
